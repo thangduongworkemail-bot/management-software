@@ -1,5 +1,8 @@
+import { MA_THU_LAI, nenThuLai, thoiGianCho, TONG_THOI_GIAN_CHO_MS } from './lib/thu-lai'
 import { urlMayChu } from './nen-tang'
 import { dangXuat, trangThai } from './store'
+
+const MAY_CHU_BAN = { loi: 'MAY_CHU_BAN', thong_bao: 'Máy chủ đang khởi động hoặc tạm quá tải. Vui lòng thử lại sau ít phút.' }
 
 export class LoiApi extends Error {
   constructor(status, body) {
@@ -19,16 +22,32 @@ export async function api(duongDan, { method = 'GET', body, headers = {}, tho = 
     h['Content-Type'] = 'application/json'
     duLieu = JSON.stringify(body)
   }
+  const url = urlMayChu(`/api${duongDan}`)
+  const batDau = Date.now()
   let res
+  let dangCho = false
   try {
-    res = await fetch(urlMayChu(`/api${duongDan}`), { method, headers: h, body: duLieu })
-  } catch {
-    throw new LoiApi(0, { loi: 'MAT_KET_NOI', thong_bao: 'Không kết nối được máy chủ' })
+    // Máy chủ đang thức dậy (429/502/503/504): GET tự thử lại tối đa ~90 giây thay vì báo lỗi ngay.
+    for (let lan = 0; ; lan++) {
+      try {
+        res = await fetch(url, { method, headers: h, body: duLieu })
+      } catch {
+        throw new LoiApi(0, { loi: 'MAT_KET_NOI', thong_bao: 'Không kết nối được máy chủ' })
+      }
+      if (!nenThuLai(method, res.status, h)) break
+      const cho = thoiGianCho(lan, res.headers.get('Retry-After'))
+      if (Date.now() - batDau + cho > TONG_THOI_GIAN_CHO_MS) break
+      if (!dangCho) { dangCho = true; trangThai.choMayChu++ }
+      await new Promise(xong => setTimeout(xong, cho))
+    }
+  } finally {
+    if (dangCho) trangThai.choMayChu--
   }
   if (res.status === 401 && trangThai.token) dangXuat()
   if (!res.ok) {
     let data = {}
     try { data = await res.json() } catch { /* không phải JSON */ }
+    if (MA_THU_LAI.has(res.status) && !data?.thong_bao) { data = MAY_CHU_BAN; trangThai.canTaiLai = true }
     throw new LoiApi(res.status, data)
   }
   if (tho) return res

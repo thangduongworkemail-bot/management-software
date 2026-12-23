@@ -64,6 +64,9 @@ async function thoat(den = '/dang-nhap') {
             <template v-if="trangThai.online">● Có mạng</template>
             <template v-else>● MẤT MẠNG<span class="hidden sm:inline"> — bán ngoại tuyến</span></template>
           </span>
+          <span v-if="trangThai.choMayChu" class="px-2 py-1 rounded bg-white text-do" role="status">
+            ● Máy chủ đang khởi động<span class="hidden sm:inline">, chờ khoảng 1 phút</span>
+          </span>
           <span v-if="trangThai.donCho" class="px-2 py-1 rounded bg-white text-do">{{ trangThai.donCho }} đơn chờ<span class="hidden sm:inline"> đồng bộ</span></span>
           <button class="hidden md:inline-flex px-3 py-2 rounded bg-white/15 hover:bg-white/25" @click="thoat()">Đăng xuất</button>
         </div>

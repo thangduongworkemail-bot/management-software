@@ -18,6 +18,8 @@ export const trangThai = reactive({
   thongBao: [],       // toast
   suKien: 0,          // tăng mỗi khi có sự kiện realtime -> view tự tải lại
   suKienCuoi: null,
+  choMayChu: 0,
+  canTaiLai: false,   // đã có yêu cầu thất bại vì máy chủ chưa dậy -> khi realtime nối được thì các trang tải lại       // số yêu cầu đang chờ máy chủ thức dậy (Render gói miễn phí) -> hiện nhãn trên đầu trang
 })
 
 export const laChu = () => trangThai.nguoi?.vai_tro === 'CHU'
