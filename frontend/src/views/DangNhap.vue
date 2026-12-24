@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { get, post } from '../api'
 import { laAppGoc, mayChu } from '../nen-tang'
-import { dangNhapXong } from '../store'
+import { dangNhapXong, trangThai } from '../store'
 import CaiDatApp from '../components/CaiDatApp.vue'
 import ChonMayChu from '../components/ChonMayChu.vue'
 
@@ -98,8 +98,13 @@ async function dangNhap() {
           <label class="nhan" for="mk">Mật khẩu</label>
           <input id="mk" v-model="matKhau" type="password" class="o-nhap" autocomplete="current-password" required />
         </div>
+        <p v-if="trangThai.choMayChu" class="bg-than-nhat rounded-lg p-3 text-sm font-semibold" role="status">
+          Máy chủ đang khởi động (bản chạy thử tự ngủ khi lâu không dùng). Chờ khoảng 1 phút, không cần tải lại trang.
+        </p>
         <p v-if="loi" class="text-do font-bold" role="alert">{{ loi }}</p>
-        <button class="nut-do w-full text-lg" :disabled="dangGui">{{ dangGui ? 'Đang đăng nhập…' : 'ĐĂNG NHẬP' }}</button>
+        <button class="nut-do w-full text-lg" :disabled="dangGui">
+          {{ dangGui ? (trangThai.choMayChu ? 'Đang chờ máy chủ…' : 'Đang đăng nhập…') : 'ĐĂNG NHẬP' }}
+        </button>
       </form>
       <p v-if="laAppGoc" class="text-sm text-slate-600">
         Máy chủ: <strong>{{ mayChu.goc }}</strong> ·

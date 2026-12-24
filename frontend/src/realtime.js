@@ -1,3 +1,4 @@
+import { choNoiLai } from './lib/thu-lai'
 import { urlRealtime } from './nen-tang'
 import { bao, trangThai } from './store'
 
@@ -15,30 +16,55 @@ const THONG_DIEP = {
 
 let ws = null
 let hen = null
+let lanThu = 0            // số lần nối lại liên tiếp chưa thành công -> giãn thời gian chờ
+let daTungKetNoi = false  // đã từng nối được: lần nối lại sau đó phải báo các trang tải lại dữ liệu
 
 export function ketNoiRealtime() {
+  clearTimeout(hen)
   if (!trangThai.token || (ws && ws.readyState <= 1)) return
-  ws = new WebSocket(urlRealtime(trangThai.token))
-  const ping = setInterval(() => ws?.readyState === 1 && ws.send('ping'), 25_000)
-  ws.onmessage = (e) => {
+  // Tab đang ẩn: không nối lại (tránh gọi dồn dập lên máy chủ đang ngủ), chờ tab hiện lại.
+  if (typeof document !== 'undefined' && document.hidden) return
+  const s = new WebSocket(urlRealtime(trangThai.token))
+  ws = s
+  const ping = setInterval(() => s.readyState === 1 && s.send('ping'), 25_000)
+  s.onopen = () => {
+    lanThu = 0
+    if (daTungKetNoi || trangThai.canTaiLai) {
+      // Rớt kết nối một lúc (máy chủ ngủ, mất mạng), hoặc trang vừa báo lỗi vì máy chủ chưa dậy: tải lại dữ liệu.
+      trangThai.canTaiLai = false
+      trangThai.suKienCuoi = { loai: 'KET_NOI_LAI' }
+      trangThai.suKien++
+    }
+    daTungKetNoi = true
+  }
+  s.onmessage = (e) => {
     const sk = JSON.parse(e.data)
     trangThai.suKienCuoi = sk
     trangThai.suKien++
     const tao = THONG_DIEP[sk.loai]
     if (tao) bao(...tao(sk.du_lieu), 8)
   }
-  ws.onclose = () => {
+  s.onclose = () => {
     clearInterval(ping)
-    ws = null
-    if (trangThai.token) {
-      clearTimeout(hen)
-      hen = setTimeout(ketNoiRealtime, 3000)
-    }
+    if (ws === s) ws = null
+    if (trangThai.token) hen = setTimeout(ketNoiRealtime, choNoiLai(lanThu++))
   }
 }
 
 export function ngatRealtime() {
   clearTimeout(hen)
-  ws?.close()
+  const s = ws
   ws = null
+  lanThu = 0
+  daTungKetNoi = false
+  s?.close()
+}
+
+function noiLaiNgay() {
+  lanThu = 0
+  ketNoiRealtime()
+}
+if (typeof window !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) noiLaiNgay() })
+  window.addEventListener('online', noiLaiNgay)
 }
