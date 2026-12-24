@@ -1,19 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { choNoiLai, nenThuLai, thoiGianCho } from './thu-lai'
 
-describe('nenThuLai — chỉ thử lại yêu cầu an toàn khi máy chủ đang thức dậy', () => {
-  it.each([429, 502, 503, 504])('GET nhận %i thì thử lại', (ma) => expect(nenThuLai('GET', ma)).toBe(true))
-  it.each([400, 401, 403, 404, 409, 422, 500])('GET nhận %i thì không', (ma) => expect(nenThuLai('GET', ma)).toBe(false))
+describe('nenThuLai — chỉ thử lại khi lỗi do Render trả lúc máy chủ đang thức dậy', () => {
+  it.each([404, 429, 502, 503, 504])('GET nhận %i không phải của ứng dụng thì thử lại', (ma) => {
+    expect(nenThuLai('GET', ma)).toBe(true)
+  })
+  it.each([400, 401, 403, 405, 409, 422, 500])('GET nhận %i thì không', (ma) => expect(nenThuLai('GET', ma)).toBe(false))
+  it('lỗi do ứng dụng trả (có thong_bao) thì không thử lại: 404 thật, khóa đăng nhập 429', () => {
+    expect(nenThuLai('GET', 404, {}, true)).toBe(false)
+    expect(nenThuLai('POST', 429, {}, true)).toBe(false)
+    expect(nenThuLai('GET', 503, {}, true)).toBe(false)
+  })
   it('mất mạng (status 0) không thử lại, để màn bán hàng chuyển ngoại tuyến ngay', () => {
     expect(nenThuLai('GET', 0)).toBe(false)
   })
-  it('POST thường không thử lại vì có thể ghi hai lần', () => {
-    expect(nenThuLai('POST', 503)).toBe(false)
-    expect(nenThuLai('POST', 429, { 'Content-Type': 'application/json' })).toBe(false)
+  it('đăng nhập (POST) nhận 404/429/503 của Render thì thử lại: yêu cầu chưa tới ứng dụng', () => {
+    for (const ma of [404, 429, 503]) expect(nenThuLai('POST', ma, { 'Content-Type': 'application/json' })).toBe(true)
   })
-  it('POST có Idempotency-Key thì thử lại được', () => {
-    expect(nenThuLai('POST', 503, { 'Idempotency-Key': 'abc' })).toBe(true)
-    expect(nenThuLai('post', 429, { 'idempotency-key': 'abc' })).toBe(true)
+  it('POST nhận 502/504 không thử lại vì ứng dụng có thể đã ghi; có Idempotency-Key thì được', () => {
+    expect(nenThuLai('POST', 502)).toBe(false)
+    expect(nenThuLai('POST', 504)).toBe(false)
+    expect(nenThuLai('POST', 502, { 'Idempotency-Key': 'abc' })).toBe(true)
+    expect(nenThuLai('post', 504, { 'idempotency-key': 'abc' })).toBe(true)
   })
 })
 

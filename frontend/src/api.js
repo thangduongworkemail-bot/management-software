@@ -25,16 +25,20 @@ export async function api(duongDan, { method = 'GET', body, headers = {}, tho = 
   const url = urlMayChu(`/api${duongDan}`)
   const batDau = Date.now()
   let res
+  let data
   let dangCho = false
   try {
-    // Máy chủ đang thức dậy (429/502/503/504): GET tự thử lại tối đa ~90 giây thay vì báo lỗi ngay.
+    // Máy chủ đang thức dậy: Render trả lỗi thay cho ứng dụng; tự thử lại tối đa ~2 phút thay vì báo lỗi ngay.
     for (let lan = 0; ; lan++) {
       try {
         res = await fetch(url, { method, headers: h, body: duLieu })
       } catch {
         throw new LoiApi(0, { loi: 'MAT_KET_NOI', thong_bao: 'Không kết nối được máy chủ' })
       }
-      if (!nenThuLai(method, res.status, h)) break
+      data = undefined
+      if (!MA_THU_LAI.has(res.status)) break
+      data = await docThanLoi(res)
+      if (!nenThuLai(method, res.status, h, Boolean(data?.thong_bao))) break
       const cho = thoiGianCho(lan, res.headers.get('Retry-After'))
       if (Date.now() - batDau + cho > TONG_THOI_GIAN_CHO_MS) break
       if (!dangCho) { dangCho = true; trangThai.choMayChu++ }
@@ -45,13 +49,16 @@ export async function api(duongDan, { method = 'GET', body, headers = {}, tho = 
   }
   if (res.status === 401 && trangThai.token) dangXuat()
   if (!res.ok) {
-    let data = {}
-    try { data = await res.json() } catch { /* không phải JSON */ }
+    if (data === undefined) data = await docThanLoi(res)
     if (MA_THU_LAI.has(res.status) && !data?.thong_bao) { data = MAY_CHU_BAN; trangThai.canTaiLai = true }
     throw new LoiApi(res.status, data)
   }
   if (tho) return res
   return res.status === 204 ? null : res.json()
+}
+
+async function docThanLoi(res) {
+  try { return await res.json() } catch { return {} /* không phải JSON, ví dụ trang lỗi của Render */ }
 }
 
 export const get = (p) => api(p)
